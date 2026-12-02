@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# hk preflight (no arguments): is this machine and project ready for the day? One PASS, WARN or FAIL line per check, each with the exact fix.
+#   keys: ANTHROPIC_API_KEY and BOAT_API_KEY in .env.local (names only; a value is never printed). Missing: WARN (the demo runs simulated).
+#   tools: node (FAIL without it), ffmpeg (WARN: the backup video needs it). git: a remote to push to (FAIL). .hackathon/playbook git-ignored (FAIL).
+# Exits 1 on any FAIL, else 0. Logs "PREFLIGHT <PASS|WARN|FAIL> ..." to the board. hk preflight model|deploy are the sponsor-call checks.
+# Off: hk config set preflight=off.
+set -u
+ROOT=${HK_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}; H=${HK_DIR:-$ROOT/.hackathon}
+if [ -n "${HK_BIN:-}" ] && [ "$(bash "$HK_BIN" config get preflight 2>/dev/null | tail -n 1)" = off ]; then echo "hk preflight: off for this project (setting preflight=off)"; exit 0; fi
+nf=0; nw=0; first=
+line(){ printf '%-5s %s: %s\n' "$1" "$2" "$3"; case $1 in FAIL) nf=$((nf + 1)); [ -n "$first" ] || first="$2: $3";; WARN) nw=$((nw + 1)); [ -n "$first" ] || first="$2: $3";; esac; }
+has_key(){ grep -qE "^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=[[:space:]]*[^[:space:]#]" "$ROOT/.env.local" 2>/dev/null; }
+for k in ANTHROPIC_API_KEY BOAT_API_KEY; do
+  if has_key "$k"; then line PASS "$k" "set in .env.local"
+  else line WARN "$k" "not in .env.local, so the demo runs simulated: echo '$k=<your key>' >> .env.local (then hk preflight model)"; fi; done
+if command -v node >/dev/null 2>&1; then line PASS node "$(node --version 2>/dev/null)"; else line FAIL node "not installed: brew install node"; fi
+if command -v ffmpeg >/dev/null 2>&1; then line PASS ffmpeg "$(ffmpeg -version 2>/dev/null | head -n 1 | cut -d' ' -f3)"; else line WARN ffmpeg "not installed (the backup video needs it): brew install ffmpeg"; fi
+if ! git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then line FAIL "git remote" "not a git repo: git init && git remote add origin <url>"
+else r=$(git -C "$ROOT" remote 2>/dev/null | head -n 1)
+  if [ -n "$r" ]; then line PASS "git remote" "$r ($(git -C "$ROOT" remote get-url "$r" 2>/dev/null | sed -E 's#://[^@/]*@#://#'))"
+  else line FAIL "git remote" "none: gh repo create --private --source . --push (or git remote add origin <url>)"; fi
+  if git -C "$ROOT" check-ignore -q .hackathon/playbook/WINNING.md 2>/dev/null; then line PASS playbook ".hackathon/playbook is git-ignored"
+  else line FAIL playbook ".hackathon/playbook is not git-ignored: echo '.hackathon/playbook/' >> .gitignore"; fi
+  t=$(git -C "$ROOT" ls-files .hackathon/playbook 2>/dev/null | head -n 1); [ -n "$t" ] && line FAIL playbook "tracked in git ($t): git rm -r --cached .hackathon/playbook"; fi
+if [ "$nf" -gt 0 ]; then s="PREFLIGHT FAIL: $nf to fix, $nw warning(s); first: $first"
+elif [ "$nw" -gt 0 ]; then s="PREFLIGHT WARN: $nw warning(s): $first"; else s="PREFLIGHT PASS: keys, node, ffmpeg, git remote, playbook ignored"; fi
+echo "$s"
+[ -n "${HK_BIN:-}" ] && [ -d "$H/state" ] && bash "$HK_BIN" log "$(printf '%s' "$s" | cut -c1-280)" >/dev/null 2>&1
+[ "$nf" = 0 ]

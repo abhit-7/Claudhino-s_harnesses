@@ -112,6 +112,10 @@ if [ "$CMD" = bench ]; then   # what the harness costs per session, per turn and
   command -v node >/dev/null 2>&1 || { echo "hk bench needs Node.js"; exit 1; }
   bj=$PLUGIN/bin/bench.js; command -v cygpath >/dev/null 2>&1 && bj=$(cygpath -m "$bj"); exec node "$bj" "$@"
 fi
+if [ "$CMD" = preflight ] && [ $# = 0 ] && [ -x "$PLUGIN/bin/ext/preflight" ]; then   # no check named: the machine and project checks (bin/ext/preflight)
+  r=${HK_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}; HK_BIN=$SELF HK_PLUGIN=$PLUGIN HK_ROOT=$r HK_DIR=$r/.hackathon; export HK_BIN HK_PLUGIN HK_ROOT HK_DIR
+  exec bash "$PLUGIN/bin/ext/preflight"
+fi
 if [ "$CMD" = preflight ]; then   # kickoff checks (bin/preflight.js): works in any project, before setup too
   command -v node >/dev/null 2>&1 || { echo "hk preflight needs Node.js"; exit 1; }
   pf=$PLUGIN/bin/preflight.js; command -v cygpath >/dev/null 2>&1 && pf=$(cygpath -m "$pf")
@@ -1899,6 +1903,8 @@ team-check) # is this machine ready for the event? One line per check, OK or FIX
   [ -f "$PLUGIN/.devin-plugin/plugin.json" ] && upd="update the hackathon plugin in Devin (it installs from CriticalRegion/Claudhino-s_harnesses main), then a new session"
   [ -f "$PLUGIN/.codex-plugin/plugin.json" ] && upd="update the hackathon plugin in Codex (it installs from CriticalRegion/Claudhino-s_harnesses main), then a new session"
   sk=$(path_hk_skew); if [ -n "$sk" ]; then tk FIX "hk on PATH" "$sk"; else tk OK "hk on PATH" "this plugin's engine ($ENGINE), or none"; fi
+  if [ -x "$PLUGIN/bin/ext/preflight" ]; then pfo=$(HK_ROOT=$ROOT tmo 15 bash "$SELF" preflight 2>/dev/null); pl=$(printf '%s\n' "$pfo" | tail -n1)   # hk preflight: keys, ffmpeg, the remote, the playbook ignored
+    case $pl in "PREFLIGHT FAIL"*) tk FIX preflight "${pl#PREFLIGHT FAIL: } (hk preflight shows each fix)";; "PREFLIGHT WARN"*) tk WARN preflight "${pl#PREFLIGHT WARN: } (hk preflight)";; "PREFLIGHT PASS"*) tk OK preflight "${pl#PREFLIGHT PASS: }";; esac; fi
   if [ -z "$mv" ]; then tk FIX plugin "$ENGINE installed; couldn't read main's version (gh missing, logged out or offline). Check by hand: $upd"
   elif vge "$ENGINE" "$mv"; then tk OK plugin "$ENGINE (main is $mv)"
   else tk FIX plugin "$ENGINE installed, main is $mv: $upd"; fi

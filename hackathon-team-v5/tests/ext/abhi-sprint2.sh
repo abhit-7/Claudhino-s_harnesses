@@ -46,4 +46,20 @@ if [ -x "$HARN/bin/ext/claims" ]; then
   has "/hackathon:ship runs it before submission" "$(cat "$HARN/commands/ship.md")" "hk claims"; has "...and go's ready phase" "$(cat "$HARN/commands/go.md")" "first \`hk claims\`"
 else echo "  (skipped: hk claims isn't installed)"; fi
 
+echo "# 2. hk preflight: keys by name, tools, the remote, the playbook ignored"
+if [ -x "$HARN/bin/ext/preflight" ]; then
+  newteam fp p1:pia; P1=$T/p1/.hackathon
+  o=$(hk p1 preflight; echo "rc=$?"); has "no keys: WARN with the exact fix" "$o" "WARN  ANTHROPIC_API_KEY: not in .env.local, so the demo runs simulated: echo 'ANTHROPIC_API_KEY=<your key>' >> .env.local"
+  has "...BOAT_API_KEY too" "$o" "WARN  BOAT_API_KEY"; has "...node" "$o" "PASS  node"; has "...the remote" "$o" "PASS  git remote: origin"
+  has "...the playbook is ignored in a set-up project" "$o" "PASS  playbook"; has "...warnings alone exit 0" "$o" "rc=0"
+  printf 'ANTHROPIC_API_KEY=sk-ant-secret-xyz\nBOAT_API_KEY=boat-secret-xyz\n' > "$T/p1/.env.local"; o=$(hk p1 preflight)
+  has "keys in .env.local: PASS" "$o" "PASS  ANTHROPIC_API_KEY: set in .env.local"; hasnt "...a value is never printed" "$o" "secret-xyz"
+  has "...the board gets a PREFLIGHT line" "$(git -C "$T/fp.git" show hackathon-state:LOG.md)" "PREFLIGHT "
+  sed -i.bak '/^\.hackathon\/playbook\/$/d' "$T/p1/.gitignore"; rm -f "$T/p1/.gitignore.bak"; git -C "$T/p1" remote remove origin
+  o=$(hk p1 preflight; echo "rc=$?"); has "no remote: FAIL with the fix" "$o" "FAIL  git remote: none: gh repo create"; has "playbook not ignored: FAIL with the fix" "$o" "FAIL  playbook: .hackathon/playbook is not git-ignored: echo '.hackathon/playbook/' >> .gitignore"; has "...exit 1" "$o" "rc=1"
+  has "hk preflight model still runs the sponsor-call check" "$(hk p1 preflight model 2>&1 | head -n 2)" "MODEL"
+  has "team-check reports it" "$(hk p1 team-check)" "FIX  preflight: "; has "/hackathon:setup runs it" "$(cat "$HARN/commands/setup.md")" "run \`hk preflight\`"
+  hk p1 config set preflight=off >/dev/null; has "preflight=off: one line" "$(hk p1 preflight)" "off for this project"
+else echo "  (skipped: hk preflight isn't installed)"; fi
+
 echo; echo "abhi-sprint2.sh: passed $pass, failed $fail"; [ "$fail" = 0 ]
