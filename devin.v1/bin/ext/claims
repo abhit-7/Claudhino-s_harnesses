@@ -1,0 +1,68 @@
+#!/usr/bin/env node
+// hk claims: are the capability claims in the pitch and the submission backed? (hk claims [--quiet])
+// Reads .hackathon/PITCH.md and SUBMISSION.md (.hackathon/ or the project root), finds each sentence that claims a capability
+// (sealed, secure, encrypted, private, real-time, live, uses <sponsor>, powered by <sponsor>, ...), and checks it against PLAN.md
+// (a sponsor marked FAKE or simulated), .env.local and .env (variable NAMES only: a value is never read into the output) and the code.
+// An unbacked claim prints the honest replacement sentence; exit 1 when there is one, 0 when every claim holds (or there are none).
+// Logs "CLAIMS <OK|UNBACKED> ..." to the board. Off: hk config set claims=off.
+'use strict';
+const fs = require('fs'), path = require('path'), cp = require('child_process');
+const ROOT = process.env.HK_ROOT || process.cwd(), H = process.env.HK_DIR || path.join(ROOT, '.hackathon'), PLUGIN = process.env.HK_PLUGIN || path.join(__dirname, '..', '..');
+const rd = f => { try { return fs.readFileSync(f, 'utf8').replace(/\r/g, ''); } catch { return ''; } };
+const say = s => process.stdout.write(s + '\n');
+const hk = a => process.env.HK_BIN ? cp.spawnSync('bash', [process.env.HK_BIN, ...a], { cwd: ROOT, encoding: 'utf8', timeout: 20000 }) : null;
+if (process.env.HK_BIN) { const r = hk(['config', 'get', 'claims']); if (r && (r.stdout || '').trim().split('\n').pop() === 'off') { say('hk claims: off for this project (setting claims=off)'); process.exit(0); } }
+
+// the sponsors and their env var names: the kits know them; a few more by name
+const SP = {};
+try { for (const k of fs.readdirSync(path.join(PLUGIN, 'kits'))) { const c = rd(path.join(PLUGIN, 'kits', k, 'kit.conf')); if (!c) continue;
+  const env = (c.match(/^env=(.*)$/m) || [, ''])[1].trim().split(/[ ,]+/).filter(Boolean), al = (c.match(/^aliases=(.*)$/m) || [, k])[1].trim().split(/\s+/).filter(Boolean);
+  SP[k] = { env, names: [...new Set([k, ...al])] }; } } catch {}
+if (SP.anthropic) SP.anthropic.names.push('claude'); else SP.anthropic = { env: ['ANTHROPIC_API_KEY'], names: ['anthropic', 'claude'] };
+if (!SP.boat) SP.boat = { env: ['BOAT_API_KEY'], names: ['boat'] };
+const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const nameRe = k => new RegExp('\\b(' + SP[k].names.map(esc).join('|') + ')\\b', 'i');
+
+const plan = rd(path.join(H, 'PLAN.md'));
+const fakeLines = plan.split('\n').filter(l => /\bFAKE\b|simulat|mocked|stubbed|recorded (replies|responses)/i.test(l));
+const envNames = new Set(); for (const f of ['.env.local', '.env']) for (const l of rd(path.join(ROOT, f)).split('\n')) { const m = l.match(/^\s*(?:export\s+)?([A-Z_][A-Z0-9_]*)\s*=\s*\S/); if (m) envNames.add(m[1]); }
+for (const k of Object.keys(process.env)) if (/_API_KEY$|_TOKEN$/.test(k) && process.env[k]) envNames.add(k);
+const simulated = k => { const why = [];
+  if (fakeLines.some(l => nameRe(k).test(l))) why.push('PLAN.md marks it FAKE or simulated');
+  if (SP[k].env.length && !SP[k].env.some(e => envNames.has(e))) why.push(`no ${SP[k].env.join(' or ')} in .env.local`);
+  return why; };
+// the code, for capabilities: tracked and untracked source files, never .hackathon, .design or node_modules
+let code = '';
+try { const fl = cp.execSync('git ls-files -co --exclude-standard', { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n')
+    .filter(f => /\.(js|jsx|ts|tsx|mjs|cjs|py|go|rb|vue|svelte)$/.test(f) && !/^(\.hackathon|\.design|\.audit)\/|node_modules\//.test(f));
+  for (const f of fl.slice(0, 2000)) code += rd(path.join(ROOT, f)) + '\n'; } catch {}
+const CAPS = [
+  { re: /\b(real[- ]time|live updates?|streams?|streaming)\b/i, what: 'real-time', ev: /EventSource|text\/event-stream|WebSocket|socket\.io|ReadableStream|\.stream\(|onmessage|subscribe\(/ },
+  { re: /\b(end[- ]to[- ]end encrypted|encrypted|encryption)\b/i, what: 'encrypted', ev: /crypto\.subtle|createCipher|encrypt\(|AES|libsodium|nacl\.|seal\(/i },
+  { re: /\b(sealed|tamper[- ]?(proof|evident)|signed receipts?|cryptographically)\b/i, what: 'sealed', ev: /crypto\.subtle|createHash|createHmac|sha256|sign\(|verify\(|seal\(/i },
+  { re: /\b(secure|securely|private|privacy[- ]preserving)\b/i, what: 'secure', ev: /auth|session|jwt|bcrypt|crypto|helmet|csrf|rateLimit|RLS|policy/i },
+];
+const files = [path.join(H, 'PITCH.md'), path.join(H, 'SUBMISSION.md'), path.join(ROOT, 'SUBMISSION.md')].filter(f => fs.existsSync(f));
+if (!files.length) { say('CLAIMS: no .hackathon/PITCH.md or SUBMISSION.md yet: nothing to check (/hackathon:pitch writes the pitch).'); process.exit(0); }
+let n = 0, bad = [];
+const honest = s => /simulat|mocked|recorded|planned|not yet|would|will add|how we.d add|roadmap|next step/i.test(s);
+for (const f of files) {
+  const rel = path.relative(ROOT, f);
+  const text = rd(f).split('\n').filter(l => !/^\s*#/.test(l)).join('\n');
+  const sents = text.split(/(?<=[.!?])\s+|\n+/).map(s => s.trim().replace(/^([-*]|\d+[.)])\s+/, '')).filter(s => s.length > 3);
+  for (const s of sents) {
+    let fixed = s, why = [];
+    for (const k of Object.keys(SP)) { const m = s.match(nameRe(k)); if (!m) continue; n++;
+      const w = simulated(k); if (!w.length || /simulat/i.test(s)) continue;
+      fixed = fixed.replace(nameRe(k), `${m[1]} (simulated)`); why.push(`${m[1]}: ${w.join('; ')}`); }
+    for (const c of CAPS) { const m = s.match(c.re); if (!m) continue; n++;
+      if (honest(s) || c.ev.test(code)) continue;
+      fixed = fixed.replace(c.re, `${m[1]} (planned, not yet built)`); why.push(`"${m[1]}": nothing in the code backs ${c.what}`); }
+    if (why.length) bad.push({ rel, s, fixed, why });
+  }
+}
+const quiet = process.argv.includes('--quiet');
+if (!bad.length) { const l = `CLAIMS OK: ${n} claim(s) in ${files.map(f => path.relative(ROOT, f)).join(', ')} are backed (or say simulated).`; say(l); hk(['log', l.slice(0, 300)]); process.exit(0); }
+for (const b of bad) { say(`UNBACKED ${b.rel}: "${b.s.slice(0, 200)}"`); say(`  why: ${b.why.join('; ')}`); if (!quiet) say(`  say instead: "${b.fixed.slice(0, 260)}"`); }
+const l = `CLAIMS UNBACKED: ${bad.length} of ${n} claim(s) need honest wording (${bad[0].why[0].slice(0, 120)}): fix PITCH.md / SUBMISSION.md, then hk claims`;
+say(l); hk(['log', l.slice(0, 300)]); process.exit(1);

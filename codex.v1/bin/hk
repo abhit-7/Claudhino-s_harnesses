@@ -417,7 +417,7 @@ fetch_every:20:HK_FETCH_EVERY watch_every:15:HK_WATCH_INTERVAL guard:off:HK_GUAR
 monitor:on:HK_MONITOR notify:on:HK_NOTIFY route:on: budget_usd:0:HK_BUDGET_USD budget_action:warn:HK_BUDGET_ACTION
 review_rounds:3:HK_REVIEW_ROUNDS goal_rounds:3:HK_GOAL_ROUNDS night_wake_cap:20:HK_NIGHT_WAKE_CAP
 usage:budget:HK_USAGE rules:full:HK_RULES fleet:0:HK_FLEET context_cap:off:HK_CONTEXT_CAP ui_auto:on:HK_UI_AUTO
-polish:on: originality:on: kits:on: demo_video:on: cockpit:on: env:on: demo_guard:on: pulse:on: showcase:on: usage_limit::HK_PULSE_LIMIT advisor:off: smoke:on: orch_auto:on:"
+polish:on: originality:on: kits:on: demo_video:on: cockpit:on: env:on: demo_guard:on: pulse:on: showcase:on: usage_limit::HK_PULSE_LIMIT advisor:off: smoke:on: orch_auto:on: claims:on: preflight:on: go_mode:team:"
 cfg_def(){ local d; for d in $CFG_DEFS; do case $d in "$1":*) printf '%s' "$d"; return 0;; esac; done; return 1; }
 cfg(){ # effective value of a setting
   local d v e; d=$(cfg_def "$1") || { echo ""; return; }
@@ -432,7 +432,8 @@ cfg_ok(){ # key value -> valid?
     fleet) case $2 in ''|*[!0-9]*) ;; *) [ "$2" -le 16 ] && return 0;; esac;;
     collision) case $2 in refuse|warn|off) return 0;; esac;;
     budget_action) case $2 in off|warn|release) return 0;; esac;;
-    lean|lean_settings|ideation|demo_first|handoff_gate|loop_guard|reviewer|midtask|wake|contract_alerts|prepush|config_protect|autoapprove|guard|stop_check|monitor|notify|route|ui_auto|polish|originality|kits|demo_video|cockpit|env|demo_guard|pulse|showcase|advisor|smoke|orch_auto) case $2 in on|off) return 0;; esac;;
+    lean|lean_settings|ideation|demo_first|handoff_gate|loop_guard|reviewer|midtask|wake|contract_alerts|prepush|config_protect|autoapprove|guard|stop_check|monitor|notify|route|ui_auto|polish|originality|kits|demo_video|cockpit|env|demo_guard|pulse|showcase|advisor|smoke|orch_auto|claims|preflight) case $2 in on|off) return 0;; esac;;
+    go_mode) case $2 in solo|team) return 0;; esac;;
     budget_usd) case $2 in ''|*[!0-9.]*) ;; *) return 0;; esac;;
     usage_limit) [ "$2" = - ] && return 0; [ -n "$(tok "$2")" ] && return 0;;   # the team's output-token cap for hk pulse (5m, 800k, 5000000); - clears it
     context_cap) [ "$2" = off ] && return 0; case $2 in ''|*[!0-9]*) ;; *) [ "$2" -ge 100000 ] && [ "$2" -le 1000000 ] && return 0;; esac;;   # tokens; Claude Code takes 100k and up
@@ -1134,7 +1135,7 @@ route(){ # tag each new line: "U " urgent for me, "E " escalate (2nd round trip)
       if (solo != "-" && solo != me) { print "M " line; next }                              # muted: someone else is solo
       if (line ~ /^\|/) { print "F " line; next }
       if (solo == me) { print ((verb == "NOTE" && a2 == me) ? "U " : "F ") line; next }     # solo: only human notes are urgent
-      if (verb == "GO" || verb == "POLISH" || verb == "ORIGINALITY" || verb == "DEMO-VIDEO" || verb == "DEMO-GUARD" || verb == "PULSE" || verb == "SHOWCASE" || verb == "ADVISE" || verb == "JUDGE-ME" || verb == "KIT") c = "F"   # progress reports: FYI, whoever they name
+      if (verb == "GO" || verb == "POLISH" || verb == "ORIGINALITY" || verb == "DEMO-VIDEO" || verb == "DEMO-GUARD" || verb == "PULSE" || verb == "SHOWCASE" || verb == "ADVISE" || verb == "CLAIMS" || verb == "PREFLIGHT" || verb == "JUDGE-ME" || verb == "KIT") c = "F"   # progress reports: FYI, whoever they name
       else if (verb == "ESCALATE") c = (am == "on" && arg == me) ? "U" : "F"               # autonomous asker decides itself
       else if (verb == "ASK" && a2 == me) c = (lg != "off" && index(answered, " " actor " ")) ? "E" : "U"
       else if (verb == "DONE" && index(deps, " " arg " ")) c = "U"
