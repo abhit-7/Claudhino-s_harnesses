@@ -62,4 +62,17 @@ if [ -x "$HARN/bin/ext/preflight" ]; then
   hk p1 config set preflight=off >/dev/null; has "preflight=off: one line" "$(hk p1 preflight)" "off for this project"
 else echo "  (skipped: hk preflight isn't installed)"; fi
 
+echo "# 3. /hackathon:go asks solo or team; solo releases the orchestrator"
+newteam fs q1:quin q2:quy; Q1=$T/q1/.hackathon
+has "/hackathon:go asks solo or team first" "$(cat "$HARN/commands/go.md")" 'ONE question, "solo or team?"'
+has "...and solo never waits for an orchestrator" "$(cat "$HARN/commands/go.md")" "never wait for an orchestrator"
+(cd "$T/q1" && bash .hackathon/bin/hk orch take >/dev/null 2>&1); o=$(hk q1 go mode team); has "team: unchanged" "$o" "GO MODE: team"; eq "...the orchestrator stays" "$(hk q1 orch show)" "@quin orchestrates (you)"
+o=$(hk q1 go mode solo); has "solo releases the orchestrator by itself" "$o" "SOLO: @quin no longer orchestrates"; has "...and says there is none to wait for" "$o" "no orchestrator to wait for"
+eq "...the board has no orchestrator" "$(hk q1 orch show)" "nobody orchestrates (a human takes it: hk orch take, or the dashboard)"; eq "...the mode is recorded" "$(hk q1 go mode)" "GO MODE: solo (hk go mode solo|team)"
+hk q1 add s1 "files: a/; done: x" >/dev/null; has "solo: the agent claims for itself (no orchestrator)" "$(hk q1 claim s1)" "CLAIMED s1"
+(cd "$T/q2" && bash .hackathon/bin/hk sync >/dev/null 2>&1 && bash .hackathon/bin/hk orch take >/dev/null 2>&1); hk q1 sync >/dev/null
+o=$(cd "$T/q1" && env -u HK_HUMAN_TOKEN CLAUDECODE=1 bash .hackathon/bin/hk go mode solo 2>&1); has "someone else orchestrates and an agent can't release it: the exact command for the human" "$o" "run hk orch release in your own terminal"
+has "...and the agent still goes on solo" "$o" "GO MODE: solo"
+has "a bad mode is refused" "$(hk q1 go mode duo)" "usage: hk go mode solo|team"
+
 echo; echo "abhi-sprint2.sh: passed $pass, failed $fail"; [ "$fail" = 0 ]

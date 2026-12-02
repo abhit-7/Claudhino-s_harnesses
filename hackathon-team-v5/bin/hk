@@ -2209,6 +2209,13 @@ go) # the fast lane (/hackathon:go): from the pasted challenge to everyone build
       if [ "$p" = plan ] && inited; then set -- $(go_tasks)
         [ "$2" -gt 0 ] && [ "$1" -lt "$2" ] && echo "WARN: $1 task(s) can start now for $2 teammates: split one (hk add <id> \"files: ...; done: ...\") until everyone has a first task with its own files."; fi
       exit 0 ;;
+    mode) m=${1:-}; case $m in solo|team) ;; '') echo "GO MODE: $(cfg go_mode) (hk go mode solo|team)"; exit 0;; *) die "usage: hk go mode solo|team";; esac   # the first question of /hackathon:go
+      bash "$SELF" config set "go_mode=$m" >/dev/null 2>&1 || { mkdir -p "$GD"; echo "$m" > "$GD/mode"; }
+      if [ "$m" = solo ]; then o=$(mode_get orch); case $o in @?*)   # solo: nobody orchestrates, so nobody waits for one
+          if r=$(bash "$SELF" orch release 2>&1); then echo "SOLO: $o no longer orchestrates ($(printf '%s' "$r" | tail -n1 | cut -c1-120))."
+          else echo "SOLO: $o still orchestrates and only a human can release it: run hk orch release in your own terminal. Meanwhile build as if solo: claim, build, merge yourself."; fi;; esac
+        echo "GO MODE: solo. You claim, build, review and merge your own work; there is no orchestrator to wait for or to ask."
+      else echo "GO MODE: team. As before: post the tasks for claims, or the orchestrator assigns them (hk orch show)."; fi; exit 0 ;;
     ask) top=$(oneline "${1:-}"); [ -n "$top" ] || die 'usage: hk go ask "<idea #1>" ["<idea #2>" "<idea #3>"]   (by name, in the order shown)'
       no_secret "$*"; mkdir -p "$GD"; rm -f "$GD/pick" "$GD/ask-fired"; { echo "$(now) $top"; shift; for x in "$@"; do oneline "$x"; echo; done; } > "$GD/ask"
       echo "ASKED: the human chooses (hk go pick \"<their answer>\"). Nobody answers in $((GW / 60))m: #1 ($top) is taken, and hk go wait says when."
@@ -2314,7 +2321,7 @@ ALIGN_END
       r=$(go_why ready); r=${r#+*m: }; case $r in 0\ to\ fix*|"all OK"*) ;; *[1-9]*\ to\ fix*|*FIX*|*RED*|*BILLING*|*RATE\ LIMIT*|*LOGIN*) red="$red; ready: $r";; esac
       a=$(go_ask); [ -n "$a" ] && red="$red; the idea question is still open"
       if [ -n "$red" ]; then echo "RED: ${red#; }"; else echo "RED: nothing"; fi ;;
-    *) die 'usage: hk go [status] | done <phase> "<one line>" | ask "<#1>" ["<#2>" "<#3>"] | pick "<idea or number>" | pick --default | wait | event | import <idea id> | align | summary' ;;
+    *) die 'usage: hk go [status] | done <phase> "<one line>" | ask "<#1>" ["<#2>" "<#3>"] | pick "<idea or number>" | pick --default | wait | event | import <idea id> | align | mode solo|team | summary' ;;
   esac ;;
 
 ideas) # the team's idea bank (a private repo, via gh) as seed candidates for kickoff's planner; never fails: unreachable = one line.
