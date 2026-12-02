@@ -1,7 +1,7 @@
 {
   "name": "hackathon",
   "displayName": "Hackathon team harness",
-  "version": "5.13.3",
+  "version": "5.13.4",
   "license": "MIT",
   "description": "Hackathon team harness: per-event setup interview, Opus ideation and lean planning in subagents (the main session stays on Sonnet and builds go to a fresh builder when unattended), a designer that locks the UI before anyone builds it (Anthropic frontend-design skill bundled), demo-first rules (toggleable), deadline clock, git-based team board with mid-task events and idle wake-ups, autonomous and solo modes, a max profile and fleet mode for unlimited usage (several builders per person in their own git worktrees), a comms-only mode, a night shift where agents build and critique each other toward a goal, Discord feed, usage log. Pause or disable per project.",
   "author": {

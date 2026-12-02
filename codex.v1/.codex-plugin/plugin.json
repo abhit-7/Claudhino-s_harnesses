@@ -1,6 +1,6 @@
 {
   "name": "hackathon",
-  "version": "1.7.3",
+  "version": "1.7.4",
   "description": "Hackathon team harness for Codex: per-event setup interview, ideas and a lean plan, demo-first rules (switchable), a deadline clock, a git-based team board with live events shared with teammates on Claude Code and Devin, autonomous and solo modes, a night shift, a safety guard, and a local dashboard (hk ui).",
   "author": {
     "name": "CriticalRegion",

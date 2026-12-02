@@ -1,7 +1,7 @@
 {
   "name": "hackathon-devin",
   "displayName": "Hackathon team harness (Devin)",
-  "version": "1.8.3",
+  "version": "1.8.4",
   "license": "MIT",
   "description": "Hackathon team harness for Devin sessions: per-event setup interview, ideation and lean planning in helper sessions, demo-first rules (toggleable), deadline clock, git-based team board with mid-task events shared with Claude Code teammates, autonomous and solo modes, fleet mode and a night shift. A team mixing Devin and Claude Code agents coordinates on the same hackathon-state branch.",
   "author": { "name": "CriticalRegion" },
